@@ -1,0 +1,21 @@
+[package]
+name = "filecells"
+version = "0.1.0"
+edition = "2021"
+description = "Portable disk usage analyzer with a zoomable treemap (cell view) and tree view"
+license = "MIT"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+egui_extras = { version = "0.38", default-features = false }
+rayon = "1.12"
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.18", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
