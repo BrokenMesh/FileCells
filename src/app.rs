@@ -6,6 +6,8 @@ use eframe::egui::{self, Color32, Key, Layout, RichText};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+#[cfg(windows)]
+use std::sync::Mutex;
 
 pub enum Action {
     Select(NodeId),
@@ -29,6 +31,11 @@ pub struct FileCellsApp {
     treemap: TreemapView,
     roots: Vec<String>,
     message: Option<String>,
+    tree_open: bool,
+    #[cfg(windows)]
+    install_state: crate::install::State,
+    #[cfg(windows)]
+    install_job: Option<Arc<Mutex<Option<crate::install::Outcome>>>>,
 }
 
 impl FileCellsApp {
@@ -43,6 +50,11 @@ impl FileCellsApp {
             treemap: TreemapView::default(),
             roots: util::quick_roots(),
             message: None,
+            tree_open: true,
+            #[cfg(windows)]
+            install_state: crate::install::state(),
+            #[cfg(windows)]
+            install_job: None,
         };
         if let Some(p) = initial {
             app.path_input = p.to_string_lossy().into_owned();
@@ -100,10 +112,12 @@ impl FileCellsApp {
         ui.horizontal(|ui| {
             ui.label(RichText::new("FileCells").strong().color(Color32::from_rgb(120, 180, 255)));
             ui.separator();
+            ui.toggle_value(&mut self.tree_open, "Tree view").on_hover_text("Show or hide the tree view");
+            ui.separator();
             let scanning = self.scan.is_some();
             let edit = egui::TextEdit::singleline(&mut self.path_input)
                 .hint_text("Folder to scan, e.g. C:\\Users")
-                .desired_width((ui.available_width() - 330.0).max(160.0));
+                .desired_width((ui.available_width() - 420.0).max(160.0));
             let resp = ui.add(edit);
             if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) && !scanning {
                 self.start_scan(ui.ctx());
@@ -130,6 +144,52 @@ impl FileCellsApp {
                     self.start_scan(ui.ctx());
                 }
             }
+            #[cfg(windows)]
+            self.install_button(ui);
+        });
+    }
+
+    #[cfg(windows)]
+    fn install_button(&mut self, ui: &mut egui::Ui) {
+        use crate::install::{Outcome, State};
+        if self.install_state == State::RunningInstalled {
+            return;
+        }
+        ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+            if self.install_job.is_some() {
+                ui.add_enabled(false, egui::Button::new("Installing…"));
+                return;
+            }
+            let (label, hover) = if self.install_state == State::OtherCopyInstalled {
+                ("Update install", "Replace the installed copy in Program Files with this version")
+            } else {
+                ("Install", "Copy FileCells to Program Files and add a Start Menu shortcut")
+            };
+            if ui.button(label).on_hover_text(hover).clicked() {
+                let slot: Arc<Mutex<Option<Outcome>>> = Arc::default();
+                let (s, ctx) = (slot.clone(), ui.ctx().clone());
+                if crate::install::start_install(move |o| {
+                    *s.lock().unwrap() = Some(o);
+                    ctx.request_repaint();
+                }) {
+                    self.install_job = Some(slot);
+                }
+            }
+        });
+    }
+
+    #[cfg(windows)]
+    fn poll_install(&mut self) {
+        use crate::install::Outcome;
+        let Some(job) = &self.install_job else { return };
+        let Some(outcome) = job.lock().unwrap().take() else { return };
+        self.install_job = None;
+        self.install_state = crate::install::state();
+        self.message = Some(match outcome {
+            Outcome::Finished { ok: true } => "FileCells was installed. Start it from the Start Menu.".into(),
+            Outcome::Finished { ok: false } => "Installation failed.".into(),
+            Outcome::Cancelled => "Installation cancelled.".into(),
+            Outcome::Failed(e) => format!("Installation failed: {e}"),
         });
     }
 
@@ -248,6 +308,9 @@ impl eframe::App for FileCellsApp {
             }
         }
 
+        #[cfg(windows)]
+        self.poll_install();
+
         let mut actions = Vec::new();
         self.keyboard(&ctx, &mut actions);
 
@@ -287,8 +350,8 @@ impl eframe::App for FileCellsApp {
         egui::Panel::left("tree")
             .resizable(true)
             .default_size(560.0)
-            .size_range(240.0..=1400.0)
-            .show(ui, |ui| {
+            .size_range(200.0..=1400.0)
+            .show_collapsible(ui, &mut self.tree_open, |ui| {
                 self.treeview.show(ui, &tree, self.selected, &mut actions);
             });
         egui::CentralPanel::default().show(ui, |ui| {

@@ -3,6 +3,8 @@
 
 mod app;
 mod colors;
+#[cfg(windows)]
+mod install;
 mod layout;
 mod scan;
 mod treemap;
@@ -20,6 +22,12 @@ fn main() -> eframe::Result {
             &format!("FileCells ran into an unexpected error and has to close.\n\n{info}"),
         );
     }));
+
+    // `--install` / `--uninstall` (elevated helper, Settings > Apps).
+    #[cfg(windows)]
+    if let Some(code) = install::handle_command_line() {
+        std::process::exit(code);
+    }
 
     // Optional: folder to scan passed on the command line (works with "Send to" / drag onto exe).
     let initial = std::env::args_os().nth(1).map(PathBuf::from);
