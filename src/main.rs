@@ -13,6 +13,14 @@ use eframe::egui;
 use std::path::PathBuf;
 
 fn main() -> eframe::Result {
+    // A GUI exe has no console: report crashes in a message box instead of vanishing.
+    std::panic::set_hook(Box::new(|info| {
+        util::show_error(
+            "FileCells crashed",
+            &format!("FileCells ran into an unexpected error and has to close.\n\n{info}"),
+        );
+    }));
+
     // Optional: folder to scan passed on the command line (works with "Send to" / drag onto exe).
     let initial = std::env::args_os().nth(1).map(PathBuf::from);
 
@@ -24,11 +32,26 @@ fn main() -> eframe::Result {
             .with_icon(app_icon()),
         ..Default::default()
     };
-    eframe::run_native(
+    let result = eframe::run_native(
         "FileCells",
         options,
         Box::new(move |cc| Ok(Box::new(app::FileCellsApp::new(cc, initial)))),
-    )
+    );
+    if let Err(e) = &result {
+        util::show_error(
+            "FileCells could not start",
+            &format!(
+                "FileCells could not open its window because the graphics setup failed.\n\n\
+                 FileCells needs OpenGL 2.0 or newer. This is often missing:\n\
+                 \u{2022} in Remote Desktop (RDP) sessions,\n\
+                 \u{2022} in virtual machines without 3D acceleration,\n\
+                 \u{2022} with the \"Microsoft Basic Display Adapter\" (no graphics driver installed).\n\n\
+                 Install or update the graphics driver, or run FileCells directly on the computer.\n\n\
+                 Details: {e}"
+            ),
+        );
+    }
+    result
 }
 
 pub fn setup_style(ctx: &egui::Context) {
