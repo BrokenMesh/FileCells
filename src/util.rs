@@ -121,3 +121,19 @@ pub fn pick_folder(start: &str) -> Option<PathBuf> {
         None
     }
 }
+
+/// Shows a blocking error message box. Used where the app window cannot be
+/// shown (startup failure, crash); without it a GUI exe would exit silently.
+pub fn show_error(title: &str, message: &str) {
+    #[cfg(windows)]
+    {
+        let _ = rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title(title)
+            .set_description(message)
+            .set_buttons(rfd::MessageButtons::Ok)
+            .show();
+    }
+    #[cfg(not(windows))]
+    eprintln!("{title}: {message}");
+}

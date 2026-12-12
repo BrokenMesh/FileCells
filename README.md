@@ -1,11 +1,13 @@
 # FileCells
 
 Portable disk usage analyzer for Windows — a lightweight alternative to TreeSize Free.
-One self-contained `filecells.exe` (~6 MB), no installer, no runtime, writes no settings files.
+One self-contained `filecells.exe` (~6 MB), no runtime, writes no settings files. Runs portable,
+or installs itself into Program Files with one click.
 
 - **Fast parallel scan** of any folder or drive (multi-threaded, symlinks/junctions are not followed).
 - **Tree view**: size, % of parent (bar), file and folder counts. Virtualized, so folders with
-  hundreds of thousands of entries stay smooth.
+  hundreds of thousands of entries stay smooth. Resizable down to name + size, can be hidden
+  completely (**Tree view** button), **Collapse all** / **Expand all**.
 - **Cell view** (treemap): nested squarified cells colored by file type, GPU-rendered.
   Smooth zoom with the mouse wheel down to individual files, pan by dragging.
 - Full path, size and percentages of the selected item in the status bar.
@@ -37,6 +39,15 @@ You can also pass a folder on the command line or drop a folder onto the exe:
 | Esc | Reset zoom |
 
 Sizes are logical file sizes (the "Size" column in Explorer), not allocated size on disk.
+
+### Installing (optional)
+
+**Install** in the toolbar copies the running exe to `C:\Program Files\FileCells\FileCells.exe`,
+adds a Start Menu shortcut for all users and an entry in *Settings > Apps* (version, size,
+uninstall). Windows asks for administrator permission. Running a newer download shows
+**Update install**, which replaces the installed copy. The button is hidden in the installed copy.
+
+Uninstall via *Settings > Apps > Installed apps > FileCells*, or `FileCells.exe --uninstall`.
 
 ## Why it stays fast
 

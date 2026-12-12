@@ -140,24 +140,65 @@ impl TreeView {
         Some(new)
     }
 
+    pub fn collapse_all(&mut self, tree: &Tree) {
+        self.reset(tree);
+    }
+
+    pub fn expand_all(&mut self, tree: &Tree) {
+        self.expanded = tree.nodes.iter().map(|n| n.is_dir && n.child_count > 0).collect();
+        self.dirty = true;
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui, tree: &Tree, selected: NodeId, actions: &mut Vec<Action>) {
+        // Small toolbar, same height as the cell view's toolbar.
+        ui.horizontal(|ui| {
+            if ui.button("Collapse all").on_hover_text("Fold every folder").clicked() {
+                self.collapse_all(tree);
+                self.scroll_to = Some(Tree::ROOT);
+            }
+            if ui
+                .button("Expand all")
+                .on_hover_text("Unfold every folder (can be millions of rows)")
+                .clicked()
+            {
+                self.expand_all(tree);
+                if selected != NO_NODE {
+                    self.scroll_to = Some(selected);
+                }
+            }
+        });
+        ui.add_space(2.0);
+
         self.ensure_rows(tree);
         let scroll_row = self.scroll_to.take().and_then(|id| self.row_of(id));
         let rows = &self.rows;
         let expanded = &self.expanded;
 
+        // The Name column takes whatever width is left, the others are fixed.
+        // When the panel gets narrow the count columns are dropped, so the
+        // table never forces the panel to stay wide.
+        let width = ui.available_width();
+        let ncols = if width >= 440.0 {
+            5
+        } else if width >= 300.0 {
+            3
+        } else {
+            2
+        };
         let mut tb = TableBuilder::new(ui)
-            .id_salt("tree_table")
+            .id_salt(("tree_table", ncols))
             .striped(true)
-            .resizable(true)
             .sense(Sense::click())
             .cell_layout(Layout::left_to_right(Align::Center))
-            .column(Column::initial(300.0).at_least(120.0).clip(true))
-            .column(Column::initial(80.0).at_least(50.0))
-            .column(Column::initial(110.0).at_least(60.0))
-            .column(Column::initial(80.0).at_least(40.0))
-            .column(Column::remainder().at_least(40.0))
-            .min_scrolled_height(0.0);
+            .column(Column::remainder().at_least(60.0).clip(true))
+            .column(Column::exact(70.0).clip(true));
+        if ncols >= 3 {
+            tb = tb.column(Column::exact(88.0).clip(true));
+        }
+        if ncols >= 5 {
+            tb = tb.column(Column::exact(70.0).clip(true)).column(Column::exact(58.0).clip(true));
+        }
+        tb = tb.min_scrolled_height(0.0);
         if let Some(r) = scroll_row {
             tb = tb.scroll_to_row(r, Some(Align::Center));
         }
@@ -169,15 +210,19 @@ impl TreeView {
             h.col(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.strong("Size"));
             });
-            h.col(|ui| {
-                ui.strong("% of parent");
-            });
-            h.col(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.strong("Files"));
-            });
-            h.col(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.strong("Folders"));
-            });
+            if ncols >= 3 {
+                h.col(|ui| {
+                    ui.strong("% of parent");
+                });
+            }
+            if ncols >= 5 {
+                h.col(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.strong("Files"));
+                });
+                h.col(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.strong("Folders"));
+                });
+            }
         })
         .body(|body| {
             body.rows(ROW_H, rows.len(), |mut row| {
@@ -234,7 +279,8 @@ impl TreeView {
                         ui.label(fmt_size(node.size));
                     });
                 });
-                row.col(|ui| {
+                if ncols >= 3 {
+                    row.col(|ui| {
                     let frac = tree.fraction_of_parent(id);
                     let w = ui.available_width();
                     let (r, _) = ui.allocate_exact_size(egui::vec2(w, ROW_H - 4.0), Sense::hover());
@@ -250,19 +296,22 @@ impl TreeView {
                         egui::FontId::proportional(11.5),
                         Color32::from_gray(235),
                     );
-                });
-                row.col(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(fmt_count(node.files));
                     });
-                });
-                row.col(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if node.is_dir {
-                            ui.label(fmt_count(node.dirs));
-                        }
+                }
+                if ncols >= 5 {
+                    row.col(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(fmt_count(node.files));
+                        });
                     });
-                });
+                    row.col(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if node.is_dir {
+                                ui.label(fmt_count(node.dirs));
+                            }
+                        });
+                    });
+                }
 
                 let resp = row.response();
                 if resp.clicked() || resp.secondary_clicked() {
